@@ -27,6 +27,39 @@ struct PerObjectData
     float4x4 WorldViewProjection;
 };
 
+struct Plane
+{
+    float3  Normal;
+    float   Distance;
+};
+
+struct Frustum
+{
+    // consists of 6 planes, 4 of which are calculated in Grid Frustums Compute Shader.
+    // the other 2 planes depend on the minimum and maximum depths of pixels within the tile.
+
+    // view frustum planes (in view space)
+    // Plane order: left, right, top, bottom
+    // Front and back planes are computed in light culling compute shader.
+    Plane Planes[4];
+};
+
+struct LightCullingDispatchParameters
+{
+    // Number of groups dispatched.
+    uint2 NumThreadGroups;
+    
+    // Total unmber of threads dispatched.
+    // NOTE: This value may be less than the actual number of threads executed if the screen size is not evenly divisible by the block size.
+    uint2 NumThreads;
+    
+    // Number of lights for culling (doesn't include directional lights, because those can't be culled).
+    uint NumLights;
+    
+    // The index of current depth buffer in SRV descriptor heap.
+    uint DepthBufferSrvIndex;
+};
+
 // Contains light culling data that's formatted and ready to be copied to a D3D constant/structured buffer
 // as a contiguous chunk.
 struct LightCullingLightInfo

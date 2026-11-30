@@ -6,6 +6,7 @@
 #include "D3D12Upload.h"
 #include "D3D12Content.h"
 #include "D3D12Light.h"
+#include "D3D12LightCulling.h"
 #include "D3D12Camera.h"
 #include "Shaders/SharedTypes.h"
 
@@ -285,8 +286,8 @@ get_d3d12_frame_info(const frame_info& info, constant_buffer& cbuffer,
     XMStoreFloat4x4A(&data.InvViewProjection, camera.inverse_view_projection());
     XMStoreFloat3(&data.CameraPosition, camera.position());
     XMStoreFloat3(&data.CameraDirection, camera.direction());
-    data.ViewWidth =  static_cast<f32>(surface.width());
-    data.ViewHeight = static_cast<f32>(surface.height());
+    data.ViewWidth =  surface.viewport().Width;
+    data.ViewHeight = surface.viewport().Height;
     data.NumDirectionalLights = light::non_cullable_light_count(info.light_set_key);
     data.DeltaTime = delta_time;
 
@@ -301,7 +302,8 @@ get_d3d12_frame_info(const frame_info& info, constant_buffer& cbuffer,
         &camera,
         cbuffer.gpu_address(shader_data),
         surface.width(),
-        surface.height(),
+        surface.height(), 
+        surface.light_culling_id(),
         frame_index,
         delta_time
     };
@@ -399,7 +401,7 @@ bool initialize() {
           fx::initialize() && 
           upload::initialize() &&
           content::initialize() &&
-          light::initialize())) {
+          light_culling::initialize())) {
         return failed_init();
     }
 
@@ -423,7 +425,7 @@ void shutdown() {
     }
 
     // shutdown modules.
-    light::shutdown();
+    light_culling::shutdown();
     content::shutdown();
     upload::shutdown();
     fx::shutdown();
@@ -562,6 +564,7 @@ void render_surface(surface_id id, frame_info info) {
 
     // geometry and lighting pass
     light::update_light_buffers(d3d12_info);
+    light_culling::cull_lights(cmd_list, d3d12_info, barriers);
     gpass::add_transitions_for_gpass(barriers);
     barriers.apply(cmd_list);
     gpass::set_render_targets_for_gpass(cmd_list);

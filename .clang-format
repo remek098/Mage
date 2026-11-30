@@ -1,0 +1,57 @@
+Language: Cpp
+BasedOnStyle: LLVM
+
+SortIncludes: Never
+
+# Puts the return type on its own line for top-level function definitions
+AlwaysBreakAfterReturnType: TopLevelDefinitions
+AllowShortIfStatementsOnASingleLine: WithoutElse
+
+# General formatting constraints
+ColumnLimit: 120
+IndentWidth: 4
+UseTab: Never
+
+Cpp11BracedListStyle: false
+AllowShortEnumsOnASingleLine: false
+
+
+AlignConsecutiveAssignments:
+  Enabled: true
+  AcrossEmptyLines: true
+  AcrossComments: false
+
+AlignConsecutiveDeclarations:
+  Enabled: true
+  AcrossEmptyLines: true
+  AcrossComments: false
+
+AlignConsecutiveBitFields:
+  Enabled: true
+  AcrossEmptyLines: true
+  AcrossComments: false
+
+AlignConsecutiveMacros:
+  Enabled: true
+  AcrossEmptyLines: true
+  AcrossComments: false
+
+DerivePointerAlignment: false
+PointerAlignment: Right  # Keeps `SDL_Window *window` or `u8 *cpu_address` aligned nicely
+ReferenceAlignment: Left
+
+# Forces alignment to the open bracket on wrap
+AlignAfterOpenBracket: true
+
+# Controls how parameters/elements inside brackets behave when wrapping:
+# 'BlockIndent' or 'Always' helps force structured multi-line layouts
+BinPackParameters: false         # Prevents packing multiple parameters on one line if it wraps, forcing vertical layout
+BinPackArguments: false          # Same for function calls (great for long Vulkan/D3D12 calls)
+AllowAllParametersOfDeclarationOnNextLine: false
+# BreakFunctionDeclarationParameters: true
+
+# Force breaking before binary operators if you manually break them
+BreakBeforeBinaryOperators: NonAssignment
+
+# Alternatively, if you want binary operands to always stay aligned and wrapped when broken:
+AlignOperands: true
