@@ -141,7 +141,7 @@ LRESULT win_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
     }
 
     // user is done and we can resize wwindow surface (at least with a mouse)
-    if ((resized && GetAsyncKeyState(VK_LBUTTON) >= 0) || toggle_fullscreen) {
+    if ((resized && GetKeyState(VK_LBUTTON) >= 0) || toggle_fullscreen) {
         platform::window win{ platform::window_id{(id::id_type)GetWindowLongPtr(hwnd, GWLP_USERDATA)} };
         for (u32 i = 0; i < _countof(g_surfaces); ++i) {
             if (win.get_id() == g_surfaces[i].surface.window.get_id()) {

@@ -112,7 +112,7 @@ resize(culling_parameters& culler) {
 void
 calculate_grid_frustums(culling_parameters&                 culler,
                         id3d12_graphics_command_list *const cmd_list,
-                        const d3d12_frame_info              frame_info,
+                        const d3d12_frame_info&             frame_info,
                         d3dx::d3d12_resource_barrier&       barriers) {
     constant_buffer& cbuffer{ core::cbuffer() }; // global cbuffer for current frame index
     // allocate chunk from the global cbuffer and copy the dispatch parameters
@@ -148,7 +148,7 @@ calculate_grid_frustums(culling_parameters&                 culler,
 void _declspec(noinline)
 resize_and_calculate_grid_frustums(culling_parameters&                 culler,
                                    id3d12_graphics_command_list *const cmd_list,
-                                   const d3d12_frame_info              frame_info,
+                                   const d3d12_frame_info&             frame_info,
                                    d3dx::d3d12_resource_barrier&       barriers) {
     culler.camera_fov  = frame_info.camera->field_of_view();
     culler.view_width  = frame_info.surface_width;
@@ -203,7 +203,7 @@ cull_lights(id3d12_graphics_command_list *const cmd_list,
 
 // TODO: temporary for visualizing light culling. Remove later.
 D3D12_GPU_VIRTUAL_ADDRESS
-frustums(id::id_type light_culling_id, u32 frame_index) { 
+frustums(id::id_type light_culling_id, u32 frame_index) {
     assert(frame_index < frame_buffer_count && id::is_valid(light_culling_id));
     return light_cullers[light_culling_id].cullers[frame_index].frustums.gpu_address();
 }
