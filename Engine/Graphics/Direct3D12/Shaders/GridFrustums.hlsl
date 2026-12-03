@@ -7,6 +7,9 @@ RWStructuredBuffer<Frustum>                    Frustums : register(u0, space0);
 // Implementation of grid frustums shader is based on
 // "Forward vs Deferred vs Forward+ Rendering with DirectX 11" available at
 // https://www.3dgep.com/forward-plus/#grid-frustums-compute-shader
+// 
+// Thread group has no particular meaning.
+// Each thread calculates planes for a single frustum.
 //
 // NOTE: TILE_SIZE is defined by engine at compile-time.
 [numthreads(TILE_SIZE, TILE_SIZE, 1)] void

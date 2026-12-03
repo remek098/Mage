@@ -29,7 +29,8 @@ constexpr engine_shader_info engine_shader_files[]{
     { engine_shader::fullscreen_triangle_vs, {"FullScreenTriangle.hlsl", "FullScreenTriangleVS", shader_type::vertex} },
     { engine_shader::fill_color_ps, {"FillColor.hlsl", "FillColorPS", shader_type::pixel} },
     { engine_shader::post_process_ps, {"PostProcess.hlsl", "PostProcessPS", shader_type::pixel} },
-    { engine_shader::grid_frustum_cs, {"GridFrustums.hlsl", "ComputeGridFrustumsCS", shader_type::compute} },
+    { engine_shader::grid_frustum_cs, { "GridFrustums.hlsl", "ComputeGridFrustumsCS", shader_type::compute } },
+    { engine_shader::light_culling_cs, { "CullLights.hlsl", "CullLightsCS", shader_type::compute } },
 };
 static_assert(_countof(engine_shader_files) == engine_shader::count);
 
@@ -247,8 +248,22 @@ compiled_shaders_up_to_date() {
     //return true;
 
     auto engine_shaders_path = get_engine_shaders_path();
+    if (!std::filesystem::exists(engine_shaders_path) || std::filesystem::file_size(engine_shaders_path) == 0) {
+        OutputDebugStringA("Shader binary missing or empty. Forcing recompile.\n");
+        return false;
+    }
+    auto shaders_compilation_time = std::filesystem::last_write_time(engine_shaders_path);
 
-    std::filesystem::path abs_path = std::filesystem::absolute(engine_shaders_path);
+    for (const auto& entry : std::filesystem::directory_iterator{ shaders_source_path }) {
+        if (entry.last_write_time() > shaders_compilation_time) {
+            OutputDebugStringA("Shader source file is newer. Forcing recompile.\n");
+            return false;
+        }
+    }
+    OutputDebugStringA("Compiled shaders are up to date.\n");
+    return true;
+
+    /*std::filesystem::path abs_path = std::filesystem::absolute(engine_shaders_path);
     std::string msg = "Checking shader binary path: " + abs_path.string() + "\n";
     OutputDebugStringA(msg.c_str());
 
@@ -276,6 +291,7 @@ compiled_shaders_up_to_date() {
 
     OutputDebugStringA("Compiled shaders are up to date.\n");
     return true;
+    */
 }
 
 bool 
@@ -349,7 +365,8 @@ compile_shaders() {
 
         utl::vector<std::wstring> extra_args{};
 
-        if (file.id == engine_shader::grid_frustum_cs ) {
+        if (file.id == engine_shader::grid_frustum_cs || 
+            file.id == engine_shader::light_culling_cs) {
             // TODO: get TILE_SIZE value from d3d12
             extra_args.emplace_back(L"-D");
             extra_args.emplace_back(L"TILE_SIZE=16");
