@@ -8,7 +8,7 @@ AlwaysBreakAfterReturnType: TopLevelDefinitions
 AllowShortIfStatementsOnASingleLine: WithoutElse
 
 # General formatting constraints
-ColumnLimit: 120
+ColumnLimit: 140
 IndentWidth: 4
 UseTab: Never
 

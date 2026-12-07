@@ -1,12 +1,16 @@
 #include "Common.hlsli"
 
-static const uint           MaxLightsPerGroup = 1024;
+// NOTE: this constant is larger than max_lights_per_tile defined in light culling module
+//       (defined to be 256 in D3D12LightCulling.cpp)
+//       This is because 256 is the maximum for the 'avarage' number of lights per tile, whereas
+//       this contant is the maximum lights per tile.
+static const uint MaxLightsPerGroup = 1024;
 
-groupshared uint _minDepthVS;                           // tile's minimum depth in view-space.
-groupshared uint _maxDepthVS;                           // tile's maximum depth in view-space.
-groupshared uint _lightCount;                           // number of lights that affect pixels in this tile.
-groupshared uint _lightIndexStartOffset;                // offset in the global light index list where we copy _lightIndexList.
-groupshared uint _lightIndexList[MaxLightsPerGroup];    // indices of lights that affect this tile.
+groupshared uint _minDepthVS; // tile's minimum depth in view-space.
+groupshared uint _maxDepthVS; // tile's maximum depth in view-space.
+groupshared uint _lightCount; // number of lights that affect pixels in this tile.
+groupshared uint _lightIndexStartOffset; // offset in the global light index list where we copy _lightIndexList.
+groupshared uint _lightIndexList[MaxLightsPerGroup]; // indices of lights that affect this tile.
 
 
 ConstantBuffer<GlobalShaderData>               GlobalData               : register(b0, space0);
@@ -50,6 +54,12 @@ Light culling shader steps (per thread group):
 // NOTE: TILE_SIZE is defined by engine at compile-time.
 [numthreads(TILE_SIZE, TILE_SIZE, 1)] void
 CullLightsCS(ComputeShaderInput csIn) {
+    // Clear global light index counter once per dispatch before any group increments it.
+    if (csIn.DispatchThreadID.x == 0 && csIn.DispatchThreadID.y == 0) {
+        LightIndexCounter[0] = 0;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    
     // INTIALIZATION SECTION
     if(csIn.GroupIndex == 0) // only the first thread in the group needs to initialize groupshared memory
     {
