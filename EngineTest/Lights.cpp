@@ -3,7 +3,7 @@
 #include "EngineAPI/TransformComponent.h"
 #include "Graphics/Renderer.h"
 
-#define RANDOM_LIGHTS 1
+#define RANDOM_LIGHTS 0
 
 using namespace mage;
 
@@ -53,7 +53,7 @@ create_light(math::vec3 position, math::vec3 rotation, gfx::light::type type, u6
     }
     else if (type == gfx::light::spot) {
         info.spot_params.range = 2.f;
-        info.spot_params.umbra = 0.1f * math::pi;
+        info.spot_params.umbra = 0.7f * math::pi;
         info.spot_params.penumbra = info.spot_params.umbra + (0.1f * math::pi);
         info.spot_params.attenuation = { 1, 1,1 };
     }
@@ -111,15 +111,18 @@ generate_lights() {
     // light 2 and 3 are to simulate Skylight and light that's reflected from the ground. -> similar to WPF geometry viewer in MageEditor
 
 #if !RANDOM_LIGHTS
-    create_light({ 0, -3, 0 }, {}, gfx::light::point, left_set);
-    create_light({ 0, 0, 1 }, {}, gfx::light::point, left_set);
+    create_light({ 0, -3, 0 }, { 0, 0, 0}, gfx::light::point, left_set);
+    create_light({ 0, 0.5f, 1 }, {}, gfx::light::point, left_set);
     create_light({ 0, 3, 2.5f }, {}, gfx::light::point, left_set);
-    create_light({ 0, 0, 7 }, {0, 3.14f, 0}, gfx::light::spot, left_set);
+    create_light({ 0, 0.1f, 7 }, { 0, 3.14f, 0 }, gfx::light::spot, left_set);
+    create_light({ 2.5, 0.1f, 1 }, {0, 3.14f, 0}, gfx::light::spot, left_set);
 #else
     srand(37);
 
-    constexpr math::vec3 scale{ 1.f, 0.5f, 1.f };
-    constexpr i32 dim{ 5 }; // 1000 lights per set
+    constexpr f32 scale_ratio{ 2 };
+    constexpr math::vec3 scale{ 1.f * scale_ratio, 0.5f * scale_ratio, 1.f * scale_ratio };
+    // dim == 20 is 64 000 lights, noticable drop in fps.
+    constexpr i32 dim{ 13 }; // 1000 lights per set (if dim == 5) (with dim == 13 it's around 18 000 lights)
     for(i32 x{-dim}; x < dim; ++x)
         for (i32 y{ 0 }; y < 2 * dim; ++y)
             for (i32 z{ -dim }; z < dim; ++z) {

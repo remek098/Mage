@@ -14,6 +14,7 @@ struct fx_root_param_indices {
 
         // TODO: temporary for visualizing light culling. Remove later.
         frustums,
+        light_grid_opaque,
 
         count
     };
@@ -38,6 +39,7 @@ bool create_fx_pso_and_root_signature() {
     parameters[idx::global_shader_data].as_cbv(D3D12_SHADER_VISIBILITY_PIXEL, 0);
     parameters[idx::root_constants].as_constant( 1, D3D12_SHADER_VISIBILITY_PIXEL, 1);
     parameters[idx::frustums].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 0);
+    parameters[idx::light_grid_opaque].as_srv(D3D12_SHADER_VISIBILITY_PIXEL, 1);
 
     d3dx::d3d12_root_signature_desc root_signature{ &parameters[0], _countof(parameters) };
     root_signature.Flags &= ~D3D12_ROOT_SIGNATURE_FLAG_DENY_PIXEL_SHADER_ROOT_ACCESS;
@@ -90,6 +92,7 @@ void post_process(id3d12_graphics_command_list* cmd_list,
     cmd_list->SetGraphicsRootConstantBufferView(idx::global_shader_data, info.global_shader_data);
     cmd_list->SetGraphicsRoot32BitConstant(idx::root_constants, gpass::main_buffer().srv().index, 0);
     cmd_list->SetGraphicsRootShaderResourceView(idx::frustums, light_culling::frustums(light_culling_id, frame_index));
+    cmd_list->SetGraphicsRootShaderResourceView(idx::light_grid_opaque, light_culling::light_grid_opaque(light_culling_id, frame_index));
     cmd_list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
     // NOTE: we don't need to clear the render target, because each pixel will be overwritten

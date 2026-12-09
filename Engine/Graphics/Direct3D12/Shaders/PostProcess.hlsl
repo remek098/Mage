@@ -13,36 +13,65 @@ ConstantBuffer<ShaderConstants> ShaderParams    : register(b1, space0);
 // TODO: temporary for visualizing light culling frustums grid.
 #define TILE_SIZE 16
 StructuredBuffer<Frustum> Frustums              : register(t0, space0);
+StructuredBuffer<uint2>   LightGridOpaque       : register(t1, space0);
 
-uint GridIndex(float2 posXY, float viewWidth)
+uint GetGridIndex(float2 posXY, float viewWidth)
 {
     const uint2 pos = uint2(posXY);
     const uint tileX = ceil(GlobalData.ViewWidth / TILE_SIZE);
     return (pos.x / TILE_SIZE) + (tileX * (pos.y / TILE_SIZE));
 }
 
+float4 Heatmap(StructuredBuffer<uint2> buffer, float2 posXY, float blend)
+{
+    const float w = GlobalData.ViewWidth;
+    const uint gridIndex = GetGridIndex(posXY, w);
+    const uint numLights = buffer[gridIndex].y;
+    
+    // this part of code is from WickedEngine: https://github.com/turanszkij/WickedEngine/blob/master/WickedEngine/shaders/lightCullingCS.hlsl
+    const float3 mapTex[] =
+    {
+        float3(0, 0, 0),
+			float3(0, 0, 1),
+			float3(0, 1, 1),
+			float3(0, 1, 0),
+			float3(1, 1, 0),
+			float3(1, 0, 0),
+    };
+    const uint mapTexLen = 5;
+    const uint maxHeat = 40;
+    float l = saturate((float)numLights / maxHeat) * mapTexLen;
+    float3 a = mapTex[floor(l)];
+    float3 b = mapTex[ceil(l)];
+    float3 heatmap = lerp(a, b, l - floor(l));
+
+    Texture2D gpassMain = ResourceDescriptorHeap[ShaderParams.GPassMainBufferIndex];
+    return float4(lerp(gpassMain[posXY].xyz, heatmap, blend), 1.f);
+}
+
+
 float4 PostProcessPS(in noperspective float4 Position : SV_Position,
                      in noperspective float2 UV : TEXCOORD) : SV_Target0
 {
-#if 1 // FRUSTUM VISUALIZATION
+#if 0 // FRUSTUM VISUALIZATION
     const float w = GlobalData.ViewWidth;
-    const uint gridIndex = GridIndex(Position.xy, w);
-    const Frustum f = Frustums[gridIndex];
+    const uint GetGridIndex = GetGridIndex(Position.xy, w);
+    const Frustum f = Frustums[GetGridIndex];
     const uint halfTile = TILE_SIZE / 2;
     float3 color = abs(f.Planes[1].Normal);
     
-    if (GridIndex(float2(Position.x + halfTile, Position.y), w) == gridIndex
-        && GridIndex(float2(Position.x, Position.y + halfTile), w) == gridIndex)
+    if (GetGridIndex(float2(Position.x + halfTile, Position.y), w) == GetGridIndex
+        && GetGridIndex(float2(Position.x, Position.y + halfTile), w) == GetGridIndex)
     {
         color = abs(f.Planes[0].Normal);
     }
-    else if (GridIndex(float2(Position.x + halfTile, Position.y), w) != gridIndex
-        && GridIndex(float2(Position.x, Position.y + halfTile), w) == gridIndex)
+    else if (GetGridIndex(float2(Position.x + halfTile, Position.y), w) != GetGridIndex
+        && GetGridIndex(float2(Position.x, Position.y + halfTile), w) == GetGridIndex)
     {
         color = abs(f.Planes[2].Normal);
     }
-    else if (GridIndex(float2(Position.x + halfTile, Position.y), w) == gridIndex
-        && GridIndex(float2(Position.x, Position.y + halfTile), w) != gridIndex)
+    else if (GetGridIndex(float2(Position.x + halfTile, Position.y), w) == GetGridIndex
+        && GetGridIndex(float2(Position.x, Position.y + halfTile), w) != GetGridIndex)
     {
         color = abs(f.Planes[3].Normal);
     }
@@ -63,7 +92,9 @@ float4 PostProcessPS(in noperspective float4 Position : SV_Position,
     
     return float4((float3)c, 1.f);
     
-#elif 0 // SCENE
+#elif 0 // LIGHT_GRID_OPAQUE
+    return Heatmap(LightGridOpaque, Position.xy, 0.75f);
+#elif 1 // SCENE
     // samples each pixel in main buffer and outputs it into render target, which is swapchain's backbuffer.
     Texture2D gpassMain = ResourceDescriptorHeap[ShaderParams.GPassMainBufferIndex];
     return float4(gpassMain[Position.xy].xyz, 1.f);

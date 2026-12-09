@@ -21,7 +21,7 @@ StructuredBuffer<LightCullingLightInfo>        Lights                   : regist
 // NOTE: skipping u2 because later on we will add lights that also affect transparent objects.
 RWStructuredBuffer<uint>                       LightIndexCounter        : register(u0, space0);
 RWStructuredBuffer<uint2>                      LightGrid_Opaque         : register(u1, space0);
-RWStructuredBuffer<uint2>                      LightIndexList_Opaque    : register(u3, space0);
+RWStructuredBuffer<uint>                       LightIndexList_Opaque    : register(u3, space0);
 
 
 // Implementation of light culling shader is based on
