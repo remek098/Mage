@@ -181,7 +181,7 @@ resize(culling_parameters& culler) {
 }
 
 void
-calculate_grid_frustums(culling_parameters&                 culler,
+calculate_grid_frustums(const culling_parameters&           culler,
                         id3d12_graphics_command_list *const cmd_list,
                         const d3d12_frame_info&             frame_info,
                         d3dx::d3d12_resource_barrier&       barriers) {

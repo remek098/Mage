@@ -17,6 +17,7 @@ const u64 right_set{ 1 };
 constexpr f32 inv_rand_max{ 1.f / RAND_MAX };
 
 utl::vector<gfx::light> lights;
+utl::vector<gfx::light> disabled_lights;
 
 
 constexpr math::vec3
@@ -26,7 +27,8 @@ f32 random(f32 min = 0.f) { return std::max(min, rand() * inv_rand_max); }
 
 void 
 create_light(math::vec3 position, math::vec3 rotation, gfx::light::type type, u64 light_set_key) {
-    game_entity::entity_id entity_id{ create_one_game_entity(position, rotation, nullptr).get_id() };
+    const char* script_name{ nullptr }; // { type == gfx::light::spot ? "rotator_script" : nullptr }; // spins around Y-axis
+    game_entity::entity_id entity_id{ create_one_game_entity(position, rotation, script_name).get_id() };
     gfx::light_init_info info{};
     info.entity_id = entity_id;
     info.type = type;
@@ -119,10 +121,10 @@ generate_lights() {
 #else
     srand(37);
 
-    constexpr f32 scale_ratio{ 2 };
+    constexpr f32 scale_ratio{ 1 };
     constexpr math::vec3 scale{ 1.f * scale_ratio, 0.5f * scale_ratio, 1.f * scale_ratio };
     // dim == 20 is 64 000 lights, noticable drop in fps.
-    constexpr i32 dim{ 13 }; // 1000 lights per set (if dim == 5) (with dim == 13 it's around 18 000 lights)
+    constexpr i32 dim{ 0 }; // 1000 lights per set (if dim == 5) (with dim == 13 it's around 18 000 lights)
     for(i32 x{-dim}; x < dim; ++x)
         for (i32 y{ 0 }; y < 2 * dim; ++y)
             for (i32 z{ -dim }; z < dim; ++z) {
@@ -143,4 +145,90 @@ void remove_lights() {
         remove_game_entity(id);
     }
     lights.clear();
+}
+
+
+void
+test_lights(f32 dt) {
+#if 0
+    static f32 t{ 0 };
+    t += 0.05f;
+
+    for (u32 i{ 0 }; i < (u32)lights.size(); ++i) {
+        f32 sine{ DirectX::XMScalarSin(t + lights[i].get_id()) };
+        sine *= sine; // square sin to be positive value (avoiding negative intensity)
+        lights[i].intensity(2.f * sine);
+    }
+#else
+    u32 count{ (u32)(random(0.1f) * 100) };
+
+    // disabling up to 100 lights per frame
+    for (u32 i{ 0 }; i < count; ++i) {
+        if (!lights.size()) break;
+
+        const u32 index{ (u32)(random() * (lights.size() - 1)) };
+        gfx::light light{ lights[index] };
+        light.is_enabled(false);
+        utl::erase_unordered(lights, index);
+        disabled_lights.emplace_back(light);
+    }
+
+    // removing up to 50 lights per frame.
+    count = (u32)(random(0.1f) * 50);
+    for (u32 i{ 0 }; i < count; ++i) {
+        if (!lights.size()) break;
+
+        const u32 index{ (u32)(random() * (lights.size() - 1)) };
+        gfx::light light{ lights[index] };
+        const game_entity::entity_id id{ light.entity_id() };
+        
+        gfx::remove_light(light.get_id(), light.light_set_key());
+        remove_game_entity(id);
+        utl::erase_unordered(lights, index);
+    }
+
+    // removing up to 50 lights that were disabled per frame.
+    count = (u32)(random(0.1f) * 50);
+    for (u32 i{ 0 }; i < count; ++i) {
+        if (!disabled_lights.size()) break;
+
+        const u32 index{ (u32)(random() * (disabled_lights.size() - 1)) };
+        gfx::light light{ disabled_lights[index] };
+        const game_entity::entity_id id{ light.entity_id() };
+
+        gfx::remove_light(light.get_id(), light.light_set_key());
+        remove_game_entity(id);
+        utl::erase_unordered(disabled_lights, index);
+    }
+
+    // enable up to 100 lights
+    count = (u32)(random(0.1f) * 100);
+    for (u32 i{ 0 }; i < count; ++i) {
+        if (!disabled_lights.size()) break;
+
+        const u32 index{ (u32)(random() * (disabled_lights.size() - 1)) };
+        gfx::light light{ disabled_lights[index] };
+        light.is_enabled(true);
+        utl::erase_unordered(disabled_lights, index);
+        lights.emplace_back(light);
+    }
+
+    // add random number of lights
+    constexpr f32        scale_ratio{ 1 };
+    constexpr math::vec3 scale{ 1.f * scale_ratio, 0.5f * scale_ratio, 1.f * scale_ratio };
+    // dim == 20 is 64 000 lights, noticable drop in fps.
+    count = (u32)(random(0.1f) * 50);
+    for (i32 i{ 0 }; i < count; ++i) {
+        math::vec3 p1{ (random() * 2 - 1.f) * 13.f * scale.x, random() * 2 * 13.f * scale.y, (random() * 2 - 1.f) * 13.f * scale.z };
+        math::vec3 p2{ (random() * 2 - 1.f) * 13.f * scale.x, random() * 2 * 13.f * scale.y, (random() * 2 - 1.f) * 13.f * scale.z };
+
+        create_light(
+            p1, { random() * 3.14f, random() * 3.14f, random() * 3.14f }, random() > 0.5f ? gfx::light::spot : gfx::light::point, left_set);
+        create_light(p2,
+                     { random() * 3.14f, random() * 3.14f, random() * 3.14f },
+                     random() > 0.5f ? gfx::light::spot : gfx::light::point,
+                     right_set);
+    }
+    
+#endif
 }

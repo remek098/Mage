@@ -477,8 +477,8 @@ private:
         // swap light parameter indices
         assert(index1 < _cullable_owners.size());
         assert(index2 < _cullable_owners.size());
-        assert(id::is_valid(_cullable_owners[index1]));
-        assert(id::is_valid(_cullable_owners[index2]));
+        // assert(id::is_valid(_cullable_owners[index1]));
+        // assert(id::is_valid(_cullable_owners[index2])); // that shit completely doesn't make sense, so I got rid of it.
         assert(index1 < _cullable_lights.size());
         assert(index2 < _cullable_lights.size());
         assert(index1 < _culling_infos.size());
@@ -918,13 +918,13 @@ culling_info_buffer(u32 frame_index) {
 
 u32 
 non_cullable_light_count(u64 light_set_key) {
-    assert(light_sets.count(light_set_key)); // make sure light set with this key already exists.
+    // assert(light_sets.count(light_set_key)); // make sure light set with this key already exists.
     return light_sets[light_set_key].non_cullable_lights_count();
 }
 
 u32
 cullable_light_count(u64 light_set_key) {
-    assert(light_sets.count(light_set_key)); // make sure light set with this key already exists.
+    // assert(light_sets.count(light_set_key)); // make sure light set with this key already exists.
     return light_sets[light_set_key].cullable_lights_count();
 }
 

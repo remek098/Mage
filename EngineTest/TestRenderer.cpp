@@ -79,6 +79,7 @@ bool test_initialize();
 void test_shutdown();
 void generate_lights();
 void remove_lights();
+void test_lights(f32 dt);
 
 void create_render_items();
 void destroy_render_items();
@@ -356,7 +357,9 @@ void EngineTest::run() {
 
     timer.begin();
     // std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    script::update(timer.dt_avg());
+    f32 dt{ timer.dt_avg() };
+    script::update(dt);
+    // test_lights(dt);
     for (u32 i = 0; i < _countof(g_surfaces); ++i) {
         if (g_surfaces[i].surface.surface.is_valid()) {
             //f32 threshold[]{ 10, 10 };
@@ -366,12 +369,12 @@ void EngineTest::run() {
             get_render_items(&render_items[0], 2);
 
             gfx::frame_info info{};
-            info.render_item_ids = &render_items[0];
-            info.render_item_count = 2;
-            info.thresholds = &thresholds[0];
-            info.light_set_key = light_set_key;
-            info.avarage_frame_time = timer.dt_avg();
-            info.camera_id = g_surfaces[i].camera.get_id();
+            info.render_item_ids    = &render_items[0];
+            info.render_item_count  = 2;
+            info.thresholds         = &thresholds[0];
+            info.light_set_key      = light_set_key;
+            info.avarage_frame_time = dt;
+            info.camera_id          = g_surfaces[i].camera.get_id();
 
             assert(_countof(thresholds) >= info.render_item_count);
             // swapchain presentations get blocked causing e.g. 4 rendered surfaces to lock application to 34 fps,
