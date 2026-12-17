@@ -28,7 +28,7 @@ struct light_culling_root_parameter {
 struct culling_parameters {
     d3d12_buffer                         frustums;
     d3d12_buffer                         light_grid_and_index_list;
-    structured_buffer                    light_index_counter;
+    uav_clerable_buffer                    light_index_counter;
     hlsl::LightCullingDispatchParameters grid_frustums_dispatch_params{};
     hlsl::LightCullingDispatchParameters light_culling_dispatch_params{};
     u32                                  frustum_count{ 0 };
@@ -141,9 +141,9 @@ resize_buffers(culling_parameters& culler) {
 
         // we need to create this only once, because it always has the same size.
         if (!culler.light_index_counter.buffer()) {
-            info = structured_buffer::get_default_init_info(sizeof(math::u32vec4), 1);
-            info.create_uav = true;
-            culler.light_index_counter = structured_buffer{ info };
+            // internal d3d12_buffer (_buffer) is aligned up to 16 bytes in case of uav_clerable_buffer.
+            info = uav_clerable_buffer::get_default_init_info(1);
+            culler.light_index_counter = uav_clerable_buffer{ info };
             NAME_D3D12_OBJECT_INDEXED(culler.light_index_counter.buffer(), core::get_current_frame_index(), L"Light Index Counter Buffer");
         }
     }

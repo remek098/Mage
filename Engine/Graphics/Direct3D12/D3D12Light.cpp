@@ -102,7 +102,7 @@ public:
             const light_id id{ _owners.add(light_owner{game_entity::entity_id{info.entity_id}, index, info.type, info.is_enabled}) };
             _cullable_entity_ids[index] = _owners[id].entity_id;
             _cullable_owners[index] = id;
-            _dirty_bits[index] = dirty_bits_mask;
+            make_dirty(index);
             enable(id, info.is_enabled);
             update_transform(index);
 
@@ -206,7 +206,7 @@ public:
             assert(index < _cullable_lights.size());
 
             _cullable_lights[index].Intensity = intensity;
-            _dirty_bits[index] = dirty_bits_mask; // set dirty flag so that gpu buffers will be updated.
+            make_dirty(index);
         }
     }
 
@@ -226,7 +226,7 @@ public:
             assert(index < _cullable_lights.size());
 
             _cullable_lights[index].Color = color;
-            _dirty_bits[index] = dirty_bits_mask; // set dirty flag so that gpu buffers will be updated.
+            make_dirty(index);
         }
     }
 
@@ -240,7 +240,7 @@ public:
         assert(index < _cullable_lights.size());
 
         _cullable_lights[index].Attenuation = attenuation;
-        _dirty_bits[index] = dirty_bits_mask; // set dirty flag so that gpu buffers will be updated.
+        make_dirty(index);
     }
 
     CONSTEXPR void range(light_id id, f32 range) {
@@ -254,7 +254,7 @@ public:
 
         _cullable_lights[index].Range = range;
         _culling_infos[index].Range = range;
-        _dirty_bits[index] = dirty_bits_mask; // set dirty flag so that gpu buffers will be updated.
+        make_dirty(index);
 
         if (owner.type == gfx::light::spot) {
             _culling_infos[index].ConeRadius = calculate_cone_radius(range, _cullable_lights[index].CosPenumbra);
@@ -271,7 +271,7 @@ public:
 
         umbra = math::clamp(umbra, 0.f, math::pi);
         _cullable_lights[index].CosUmbra = DirectX::XMScalarCos(umbra * 0.5f);
-        _dirty_bits[index] = dirty_bits_mask; // set dirty flag so that gpu buffers will be updated.
+        make_dirty(index);
 
         if (penumbra(id) < umbra) {
             penumbra(id, umbra);
@@ -290,7 +290,7 @@ public:
         _cullable_lights[index].CosPenumbra = DirectX::XMScalarCos(penumbra * 0.5f);
         
         _culling_infos[index].ConeRadius = calculate_cone_radius(range(id), _cullable_lights[index].CosPenumbra);
-        _dirty_bits[index] = dirty_bits_mask; // set dirty flag so that gpu buffers will be updated.
+        make_dirty(index);
     }
 
     constexpr bool is_enabled(light_id id) const {
@@ -311,7 +311,7 @@ public:
         return _cullable_lights[index].Intensity;
     }
 
-    constexpr math::vec3 color(light_id id) {
+    constexpr math::vec3 color(light_id id) const {
         const light_owner& owner{ _owners[id] };
         const u32 index{ owner.data_index };
 
@@ -379,9 +379,9 @@ public:
     }
 
     // copy a non cullable light data into the buffer
-    CONSTEXPR void non_cullable_lights(hlsl::DirectionalLightParameters* const lights, [[maybe_unused]] u32 buffer_size) {
-        // make sure size has proper alignment for D3D12 Constant Buffer.
-        assert(buffer_size == math::align_size_up<D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT>(
+    CONSTEXPR void non_cullable_lights(hlsl::DirectionalLightParameters* const lights, [[maybe_unused]] u32 buffer_size) const {
+        // make sure size has proper alignment for D3D12 Constant Buffer. Buffer needs to be big enough.
+        assert(buffer_size >= math::align_size_up<D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT>(
             non_cullable_lights_count() * sizeof(hlsl::DirectionalLightParameters)));
 
         const u32 count{ (u32)_non_cullable_owners.size() };
@@ -399,7 +399,7 @@ public:
         }
     }
 
-    constexpr u32 cullable_lights_count() const { return _enabled_light_count; }
+    constexpr u32  cullable_lights_count() const { return _enabled_light_count; }
     constexpr bool has_lights() const { return _owners.size() > 0; }
 
 private:
@@ -427,7 +427,7 @@ private:
         if (params.Type == gfx::light::spot) {
             culling_info.Direction = params.Direction = entity.orientation();
         }
-        _dirty_bits[index] = dirty_bits_mask; // for all frame buffers so that this change will be reflected in all gpu buffers.
+        make_dirty(index);
     }
 
     CONSTEXPR void add_cullable_light_parameters(const light_init_info& info, u32 index) {
@@ -503,9 +503,10 @@ private:
             _culling_infos[index1] = _culling_infos[index2];
             _cullable_entity_ids[index1] = _cullable_entity_ids[index2];
             std::swap(_cullable_owners[index1], _cullable_owners[index2]);
-            _dirty_bits[index1] = dirty_bits_mask;
+            make_dirty(index1);
             assert(_owners[_cullable_owners[index1]].entity_id == _cullable_entity_ids[index1]);
-            id::is_valid(_cullable_owners[index2]);
+            // after the swap light index at index2 should be invalid.
+            assert(!id::is_valid(_cullable_owners[index2]));
         }
         else { // handle  the case where both lights are valid
             // NOTE: remember that light_owners are in the free_list and will stay in the same slot until they're removed.
@@ -527,11 +528,14 @@ private:
             assert(_owners[_cullable_owners[index2]].entity_id == _cullable_entity_ids[index2]);
 
             // set dirty bits
-            assert(index1 < _dirty_bits.size());
-            assert(index2 < _dirty_bits.size());
-            _dirty_bits[index1] = dirty_bits_mask;
-            _dirty_bits[index2] = dirty_bits_mask;
+            make_dirty(index1);
+            make_dirty(index2);
         }
+    }
+
+    CONSTEXPR void make_dirty(u32 index) {
+        assert(index < _dirty_bits.size());
+        _something_is_dirty = _dirty_bits[index] = dirty_bits_mask;
     }
     
 private:
@@ -552,6 +556,7 @@ private:
 
     utl::vector<u8>                                 _transform_flags_cache;
     u32                                             _enabled_light_count{ 0 }; // number of cullable lights
+    u8                                              _something_is_dirty{ 0 };  // flag is set if any of cullable lights were changed.
 
     friend class d3d12_light_buffer;
 };
@@ -559,67 +564,72 @@ private:
 class d3d12_light_buffer {
 public:
     d3d12_light_buffer() = default;
+
     CONSTEXPR void update_light_buffers(light_set& set, u64 light_set_key, u32 frame_index) {
-        // buffer sizes needed to contain our light data
-        u32 sizes[light_buffer::count]{};
-        sizes[light_buffer::non_cullable_light] = set.non_cullable_lights_count() * sizeof(hlsl::DirectionalLightParameters);
-        sizes[light_buffer::cullable_light] = set.cullable_lights_count() * sizeof(hlsl::LightParameters);
-        sizes[light_buffer::culling_info] = set.cullable_lights_count() * sizeof(hlsl::LightCullingLightInfo);
+        const u32 non_cullable_lights_count{ set.non_cullable_lights_count() };
 
-        // get current buffer size and check if we need to resize it.
-        u32 current_sizes[light_buffer::count]{};
-        current_sizes[light_buffer::non_cullable_light] = _buffers[light_buffer::non_cullable_light].buffer.size();
-        current_sizes[light_buffer::cullable_light] = _buffers[light_buffer::cullable_light].buffer.size();
-        current_sizes[light_buffer::culling_info] = _buffers[light_buffer::culling_info].buffer.size();
+        if (non_cullable_lights_count) {
+            const u32 needed_size  = non_cullable_lights_count * sizeof(hlsl::DirectionalLightParameters);
+            const u32 current_size = _buffers[light_buffer::non_cullable_light].buffer.size();
 
-        if (current_sizes[light_buffer::non_cullable_light] < sizes[light_buffer::non_cullable_light]) {
-            resize_buffer(light_buffer::non_cullable_light, sizes[light_buffer::non_cullable_light], frame_index);
+            if (current_size < needed_size) {
+                resize_buffer(light_buffer::non_cullable_light, needed_size, frame_index);
+            }
+            // this member function will make sure the data is copied to gpu buffer.
+            set.non_cullable_lights((hlsl::DirectionalLightParameters *const)_buffers[light_buffer::non_cullable_light].cpu_address,
+                                    _buffers[light_buffer::non_cullable_light].buffer.size());
         }
 
-        // this member function will make sure the data is copied to gpu buffer.
-        set.non_cullable_lights((hlsl::DirectionalLightParameters *const)_buffers[light_buffer::non_cullable_light].cpu_address,
-                                _buffers[light_buffer::non_cullable_light].buffer.size());
+        
 
         // update cullable lights buffers
-        bool buffers_resized{ false };
-        if (current_sizes[light_buffer::cullable_light] < sizes[light_buffer::cullable_light]) {
-            assert(current_sizes[light_buffer::culling_info] < sizes[light_buffer::culling_info]);
-            resize_buffer(light_buffer::cullable_light, sizes[light_buffer::cullable_light], frame_index);
-            resize_buffer(light_buffer::culling_info, sizes[light_buffer::culling_info], frame_index);
-            buffers_resized = true;
-        }
+        const u32 cullable_lights_count{ set.cullable_lights_count() };
 
-        bool all_lights_updated{ false };
-        if (buffers_resized || _current_light_set_key != light_set_key) {
-            // copy entire light data buffer.
-            memcpy(_buffers[light_buffer::cullable_light].cpu_address, set._cullable_lights.data(), sizes[light_buffer::cullable_light]);
-            memcpy(_buffers[light_buffer::culling_info].cpu_address, set._culling_infos.data(), sizes[light_buffer::culling_info]);
-            _current_light_set_key = light_set_key;
-            all_lights_updated = true;
-        }
+        if (cullable_lights_count) {
+            const u32 needed_light_buffer_size   = cullable_lights_count * sizeof(hlsl::LightParameters);
+            const u32 needed_culling_buffer_size = cullable_lights_count * sizeof(hlsl::LightCullingLightInfo);
+            const u32 current_light_buffer_size  = _buffers[light_buffer::cullable_light].buffer.size();
 
-        assert(_current_light_set_key == light_set_key);
-        const u32 index_mask{ 1UL << frame_index };
-        
-        if (all_lights_updated) {
-            // not a single dirty mask matters, we clear all flags for current frame index.
-            for (u32 i{ 0 }; i < set.cullable_lights_count(); ++i) {
-                set._dirty_bits[i] &= ~index_mask;
+            bool buffers_resized{ false };
+            if (current_light_buffer_size < needed_light_buffer_size) {
+                // NOTE: creating buffers 150% larger than needed to avoid recreating buffer every time a few lights are added.
+                resize_buffer(light_buffer::cullable_light, (needed_light_buffer_size * 3) >> 1, frame_index);
+                resize_buffer(light_buffer::culling_info, (needed_culling_buffer_size * 3) >> 1, frame_index);
+                buffers_resized = true;
             }
-        }
-        else {
-            for (u32 i{ 0 }; i < set.cullable_lights_count(); ++i) {
-                if (set._dirty_bits[i] & index_mask) {
-                    assert(i * sizeof(hlsl::LightParameters) < sizes[light_buffer::cullable_light]);
-                    assert(i * sizeof(hlsl::LightCullingLightInfo) < sizes[light_buffer::culling_info]);
-                    u8 *const light_dst{ _buffers[light_buffer::cullable_light].cpu_address + (i * sizeof(hlsl::LightParameters)) };
-                    u8 *const culling_dst{ _buffers[light_buffer::culling_info].cpu_address + (i * sizeof(hlsl::LightCullingLightInfo)) };
-                    memcpy(light_dst, &set._cullable_lights[i], sizeof(hlsl::LightParameters));
-                    memcpy(culling_dst, &set._culling_infos[i], sizeof(hlsl::LightCullingLightInfo));
-                    set._dirty_bits[i] &= ~index_mask;
 
+            const u32 index_mask{ 1UL << frame_index };
+
+            // if the buffers were resized or we're rendering with diffrent light set,
+            // we need to copy data to our buffers.
+            if (buffers_resized || _current_light_set_key != light_set_key) {
+                // copy entire light data buffer.
+                memcpy(_buffers[light_buffer::cullable_light].cpu_address, set._cullable_lights.data(), needed_light_buffer_size);
+                memcpy(_buffers[light_buffer::culling_info].cpu_address, set._culling_infos.data(), needed_culling_buffer_size);
+                _current_light_set_key = light_set_key;
+
+                // not a single dirty mask matters, we clear all flags for current frame index.
+                for (u32 i{ 0 }; i < cullable_lights_count; ++i) {
+                    set._dirty_bits[i] &= ~index_mask;
                 }
             }
+            else if (set._something_is_dirty) {
+                for (u32 i{ 0 }; i < cullable_lights_count; ++i) {
+                    if (set._dirty_bits[i] & index_mask) {
+                        assert(i * sizeof(hlsl::LightParameters) < needed_light_buffer_size);
+                        assert(i * sizeof(hlsl::LightCullingLightInfo) < needed_culling_buffer_size);
+                        u8 *const light_dst{ _buffers[light_buffer::cullable_light].cpu_address + (i * sizeof(hlsl::LightParameters)) };
+                        u8 *const culling_dst{ _buffers[light_buffer::culling_info].cpu_address + (i * sizeof(hlsl::LightCullingLightInfo)) };
+                        memcpy(light_dst, &set._cullable_lights[i], sizeof(hlsl::LightParameters));
+                        memcpy(culling_dst, &set._culling_infos[i], sizeof(hlsl::LightCullingLightInfo));
+                        set._dirty_bits[i] &= ~index_mask;
+
+                    }
+                }
+            }
+            // clear corresponding bits in _something_is_dirty
+            set._something_is_dirty &= ~index_mask;
+            assert(_current_light_set_key == light_set_key);
         }
     }
 
@@ -650,9 +660,10 @@ private:
 
     void resize_buffer(light_buffer::type type, u32 size, [[maybe_unused]] u32 frame_index) {
         assert(type < light_buffer::count);
-        if (!size) return;
+        // JUST DON'T DO IT. Don't create a buffer that aligned size is lower than current buffer size.
+        if (!size || _buffers[type].buffer.size() >= math::align_size_up<D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT>(size)) return;
 
-        _buffers[type].buffer.release();
+        // assigning new buffer will release the old one. (both destructor and asignment operator to release())
         _buffers[type].buffer = d3d12_buffer{ constant_buffer::get_default_init_info(size), true };
         NAME_D3D12_OBJECT_INDEXED(_buffers[type].buffer.buffer(), frame_index,
                                   type == light_buffer::non_cullable_light ? L"Non-cullable Light Buffer" :
@@ -665,8 +676,8 @@ private:
     }
 
 private:
-    light_buffer            _buffers[light_buffer::count];
-    u64                     _current_light_set_key{ 0 };
+    light_buffer _buffers[light_buffer::count]{};
+    u64          _current_light_set_key{ 0 };
 };
 
 
@@ -725,63 +736,63 @@ set_penumbra(light_set& set, light_id id, const void *const data, [[maybe_unused
 }
 
 constexpr void
-get_is_enabled(light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_is_enabled(const light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     bool *const is_enabled{ (bool *const)data };
     assert(sizeof(bool) == size);
     *is_enabled = set.is_enabled(id);
 }
 
 constexpr void
-get_intensity(light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_intensity(const light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     f32* const intensity{ (f32 *const)data };
     assert(sizeof(f32) == size);
     *intensity = set.intensity(id);
 }
 
 constexpr void
-get_color(light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_color(const light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     math::vec3 *const color{ (math::vec3 *const)data };
     assert(sizeof(math::vec3) == size);
     *color = set.color(id);
 }
 
 CONSTEXPR void
-get_attenuation(light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_attenuation(const light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     math::vec3 *const attenuation{ (math::vec3 *const)data };
     assert(sizeof(math::vec3) == size);
     *attenuation = set.attenuation(id);
 }
 
 CONSTEXPR void
-get_range(light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_range(const light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     f32* const range{ (f32 *const)data };
     assert(sizeof(f32) == size);
     *range = set.range(id);
 }
 
 void
-get_umbra(light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_umbra(const light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     f32* const umbra{ (f32 *const)data };
     assert(sizeof(f32) == size);
     *umbra = set.umbra(id);
 }
 
 void
-get_penumbra(light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_penumbra(const light_set& set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     f32* const penumbra{ (f32 *const)data };
     assert(sizeof(f32) == size);
     *penumbra = set.penumbra(id);
 }
 
 constexpr void
-get_type(light_set &set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_type(const light_set &set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     gfx::light::type *const type{ (gfx::light::type *const)data };
     assert(sizeof(gfx::light::type) == size);
     *type = set.type(id);
 }
 
 constexpr void
-get_entity_id(light_set &set, light_id id, void *const data, [[maybe_unused]] u32 size) {
+get_entity_id(const light_set &set, light_id id, void *const data, [[maybe_unused]] u32 size) {
     id::id_type *const entity_id{ (id::id_type *const)data };
     assert(sizeof(id::id_type) == size);
     *entity_id = set.entity_id(id);
@@ -791,7 +802,7 @@ constexpr void
 dummy_set_fn(light_set&, light_id, const void *const, u32) {}
 
 using set_function = void(*)(light_set&, light_id, const void *const, u32);
-using get_function = void(*)(light_set&, light_id, void *const, u32);
+using get_function = void(*)(const light_set&, light_id, void *const, u32);
 
 constexpr set_function set_functions[]{
     set_is_enabled,
@@ -830,7 +841,7 @@ initialize() {
 
 void 
 shutdown() {
-    // TODO: make sure to remove all lights before shutting down graphics.
+    // make sure to remove all lights before shutting down graphics.
     assert([] {
         bool has_lights{ false };
         for (const auto& it : light_sets) {

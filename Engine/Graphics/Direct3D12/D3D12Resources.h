@@ -85,10 +85,7 @@ struct d3d12_buffer_init_info {
     D3D12_RESOURCE_STATES               initial_state{};
     D3D12_RESOURCE_FLAGS                flags{ D3D12_RESOURCE_FLAG_NONE };
     u32                                 size{ 0 };
-    u32                                 stride{ 0 };
-    u32                                 element_count{ 0 };
     u32                                 alignment{ 0 };
-    bool                                create_uav{ false };
 };
 
 
@@ -208,17 +205,17 @@ private:
 /// Because normal d3d12_buffer cannot be reset/changed on cpp side when it's not cpu accessible. <para/>
 /// And in some cases like e.g.light index counter we want to be able to reset counter after each frame.
     /// </summary>
-class structured_buffer {
+class uav_clerable_buffer {
   public:
-    structured_buffer() = default;
-    explicit structured_buffer(const d3d12_buffer_init_info& info);
-    DISABLE_COPY(structured_buffer);
-    constexpr structured_buffer(structured_buffer&& o)
-        : _buffer{ std::move(o._buffer) }, _uav{ o._uav }, _uav_shader_visible{ o._uav_shader_visible }, _stride{ o._stride } {
+    uav_clerable_buffer() = default;
+    explicit uav_clerable_buffer(const d3d12_buffer_init_info& info);
+    DISABLE_COPY(uav_clerable_buffer);
+    constexpr uav_clerable_buffer(uav_clerable_buffer&& o)
+        : _buffer{ std::move(o._buffer) }, _uav{ o._uav }, _uav_shader_visible{ o._uav_shader_visible } {
         o.reset();
     }
 
-    constexpr structured_buffer& operator=(structured_buffer&& o) {
+    constexpr uav_clerable_buffer& operator=(uav_clerable_buffer&& o) {
         assert(this != &o);
         if (this != &o) {
             release();
@@ -228,16 +225,20 @@ class structured_buffer {
         return *this;
     }
 
-    ~structured_buffer() { release(); }
+    ~uav_clerable_buffer() { release(); }
 
     void release();
 
     void clear_uav(id3d12_graphics_command_list *const cmd_list, const u32 *const values) const {
+        assert(buffer());
+        assert(_uav.is_valid() && _uav_shader_visible.is_valid() && _uav_shader_visible.is_shader_visible());
         cmd_list->ClearUnorderedAccessViewUint(_uav_shader_visible.gpu, _uav.cpu,
                                                 buffer(), values, 0, nullptr);
     }
 
     void clear_uav(id3d12_graphics_command_list *const cmd_list, const f32 *const values) const {
+        assert(buffer());
+        assert(_uav.is_valid() && _uav_shader_visible.is_valid() && _uav_shader_visible.is_shader_visible());
         cmd_list->ClearUnorderedAccessViewFloat(_uav_shader_visible.gpu, _uav.cpu, 
                                                buffer(), values, 0, nullptr);
     }
@@ -251,23 +252,20 @@ class structured_buffer {
     /// <summary>
     /// D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS flag by default.
     /// </summary>
-    [[nodiscard]] constexpr static d3d12_buffer_init_info& get_default_init_info(u32 stride, u32 element_count) {
-        assert(stride && element_count);
+    [[nodiscard]] constexpr static d3d12_buffer_init_info& get_default_init_info(u32 size) {
+        assert(size);
         d3d12_buffer_init_info info{};
-        info.size          = stride * element_count;
-        info.stride        = stride;
-        info.element_count = element_count;
-        info.alignment     = stride;
+        info.size          = size;
+        info.alignment     = sizeof(math::vec4);
         info.flags         = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
         return info;
     }
 
   private:
-    constexpr void move(structured_buffer& o) { 
+    constexpr void move(uav_clerable_buffer& o) { 
         _buffer             = std::move(o._buffer);
         _uav                = o._uav;
         _uav_shader_visible = o._uav_shader_visible;
-        _stride             = o._stride;
 
         o.reset();
 
@@ -276,13 +274,11 @@ class structured_buffer {
     constexpr void reset() {
         _uav = {};
         _uav_shader_visible = {};
-        _stride = 0;
     }
   private:
     d3d12_buffer      _buffer{};
     descriptor_handle _uav{};
     descriptor_handle _uav_shader_visible{};
-    u32               _stride{ 0 }; // element size
 };
 
 /// <summary>

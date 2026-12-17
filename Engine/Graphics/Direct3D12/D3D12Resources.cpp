@@ -155,36 +155,31 @@ constant_buffer::allocate(u32 size) {
     return nullptr;
 }
 
-///////// STRUCTURED BUFFER ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-structured_buffer::structured_buffer(const d3d12_buffer_init_info& info) 
-    : _buffer{ info, false }, _stride{info.stride} {
-    assert(info.size && info.size == (info.stride * info.element_count));
-    assert(info.alignment > 0);
+///////// UAV_CLERABLE_BUFFER ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+uav_clerable_buffer::uav_clerable_buffer(const d3d12_buffer_init_info& info) 
+    : _buffer{ info, false } {
+    assert(info.size && info.alignment);
     NAME_D3D12_OBJECT_INDEXED(buffer(), info.size, L"Structured buffer - size");
 
-    if (info.create_uav) {
-        assert(info.flags && D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
-        _uav                = core::uav_heap().allocate(); // this global uav heap is not shader visible.
-        _uav_shader_visible = core::srv_heap().allocate(); // this global srv heap is shader visible.
+    assert(info.flags && D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+    _uav                = core::uav_heap().allocate(); // this global uav heap is not shader visible.
+    _uav_shader_visible = core::srv_heap().allocate(); // this global srv heap is shader visible.
 
-        D3D12_UNORDERED_ACCESS_VIEW_DESC desc{};
-        desc.ViewDimension               = D3D12_UAV_DIMENSION_BUFFER;
-        desc.Format                      = DXGI_FORMAT_UNKNOWN;
-        desc.Buffer.CounterOffsetInBytes = 0;
-        desc.Buffer.FirstElement         = 0;
-        desc.Buffer.Flags                = D3D12_BUFFER_UAV_FLAG_NONE;
-        desc.Buffer.NumElements          = info.element_count;
-        desc.Buffer.StructureByteStride  = info.stride;
+    D3D12_UNORDERED_ACCESS_VIEW_DESC desc{};
+    desc.ViewDimension               = D3D12_UAV_DIMENSION_BUFFER;
+    desc.Format                      = DXGI_FORMAT_R32_UINT; // can be any UINT or FLOAT format as long as it's size is equal to or less than the alignment
+    desc.Buffer.CounterOffsetInBytes = 0;
+    desc.Buffer.FirstElement         = 0;
+    desc.Buffer.Flags                = D3D12_BUFFER_UAV_FLAG_NONE;
+    desc.Buffer.NumElements          = _buffer.size() / sizeof(u32); // sizeof(format used), e.g. for RGBA you would need to divide by 16, not 4.
 
-        // non-shader-visible uav
-        core::device()->CreateUnorderedAccessView(buffer(), nullptr, &desc, _uav.cpu);
-        core::device()->CopyDescriptorsSimple(1, _uav_shader_visible.cpu, _uav.cpu, 
-                                              core::srv_heap().type());
-    }
+    // non-shader-visible uav
+    core::device()->CreateUnorderedAccessView(buffer(), nullptr, &desc, _uav.cpu);
+    core::device()->CopyDescriptorsSimple(1, _uav_shader_visible.cpu, _uav.cpu, core::srv_heap().type());
 }
 
 void
-structured_buffer::release() {
+uav_clerable_buffer::release() {
     core::srv_heap().free(_uav_shader_visible);
     core::uav_heap().free(_uav);
     _buffer.release();
